@@ -1,24 +1,23 @@
-
-import pandas as pd
 import json
 from pathlib import Path
 
 # Menentukan lokasi project
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Lokasi dataset
-DATA_PATH = BASE_DIR / "data" / "dataset_botani_mart.csv"
+# Sumber data: hasil sinkronisasi dari Supabase (scripts/sync_from_supabase.py)
+DATA_PATH = BASE_DIR / "knowledge_base" / "products.json"
 
 # Lokasi output knowledge base
 OUTPUT_DIR = BASE_DIR / "knowledge_base"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
-# Membaca dataset
-df = pd.read_csv(DATA_PATH)
+# Membaca data produk
+with open(DATA_PATH, "r", encoding="utf-8") as file:
+    products = json.load(file)
 
 # Fungsi untuk mengubah nilai kosong menjadi teks aman
 def clean_value(value):
-    if pd.isna(value):
+    if value is None:
         return ""
     return str(value).strip()
 
@@ -26,24 +25,24 @@ def clean_value(value):
 # Menampung seluruh dokumen
 documents = []
 
-for _, row in df.iterrows():
+for row in products:
 
-    product_id = clean_value(row["product_id"])
-    product_name = clean_value(row["product_name"])
-    category = clean_value(row["category"])
+    product_id = clean_value(row.get("product_id"))
+    product_name = clean_value(row.get("product_name"))
+    category = clean_value(row.get("category"))
 
-    variety = clean_value(row["variety_or_details"])
-    price = clean_value(row["catalog_price"])
+    variety = clean_value(row.get("variety_or_details"))
+    price = clean_value(row.get("catalog_price"))
 
-    description = clean_value(row["verified_description"])
-    benefits = clean_value(row["verified_benefits"])
-    usage = clean_value(row["verified_usage"])
+    description = clean_value(row.get("verified_description"))
+    benefits = clean_value(row.get("verified_benefits"))
+    usage = clean_value(row.get("verified_usage"))
 
-    evidence_status = clean_value(row["evidence_status"])
-    evidence_scope = clean_value(row["evidence_scope"])
+    evidence_status = clean_value(row.get("evidence_status"))
+    evidence_scope = clean_value(row.get("evidence_scope"))
 
-    source_title = clean_value(row["official_source_title"])
-    source_url = clean_value(row["official_source_url"])
+    source_title = clean_value(row.get("official_source_title"))
+    source_url = clean_value(row.get("official_source_url"))
 
     # Membentuk isi dokumen
     content = f"""
