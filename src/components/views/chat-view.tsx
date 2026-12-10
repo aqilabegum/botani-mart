@@ -6,13 +6,14 @@ import { Send, Sparkles, Bot, User, Loader2, ArrowRight } from 'lucide-react'
 import { useAppStore } from '@/store/app-store'
 import { rp } from '@/lib/format'
 import type { ChatMessage, ChatResponse, Product } from '@/lib/types'
+import ReactMarkdown from 'react-markdown'
 
 type Msg = ChatMessage & { id: number; products?: string[] }
 
 const TIPS = [
-  'Apa itu bibit organik?',
-  'Apa manfaat bibit tanaman hias?',
   'Apa manfaat produk yang tersedia di Botani Mart?',
+  'Apa manfaat bibit tanaman hias?',
+  'Rekomendasi alat untuk pemula'
 ]
 
 const WELCOME: Msg = {
@@ -57,7 +58,10 @@ export function ChatView() {
   async function send(m = text) {
     const content = m.trim()
     if (!content || busy) return
-    const history: ChatMessage[] = msgs.map((x) => ({ role: x.role, content: x.content }))
+    const history: ChatMessage[] = msgs.filter((x) => x.id !== 0).map((x) => ({
+    role: x.role,
+    content: x.content,
+  }))
     const userMsg: Msg = { id: Date.now(), role: 'user', content }
     setMsgs((x) => [...x, userMsg])
     setText('')
@@ -136,7 +140,28 @@ export function ChatView() {
                       : 'bg-secondary text-foreground'
                   }`}
                 >
-                  {m.content}
+                  <ReactMarkdown
+  components={{
+    p: ({ children }) => (
+      <p className="mb-2 last:mb-0">{children}</p>
+    ),
+    strong: ({ children }) => (
+      <strong className="font-bold">{children}</strong>
+    ),
+    em: ({ children }) => (
+      <em className="italic">{children}</em>
+    ),
+    ul: ({ children }) => (
+      <ul className="mb-2 list-disc space-y-1 pl-5">{children}</ul>
+    ),
+    ol: ({ children }) => (
+      <ol className="mb-2 list-decimal space-y-1 pl-5">{children}</ol>
+    ),
+    li: ({ children }) => <li>{children}</li>,
+  }}
+>
+  {m.content}
+</ReactMarkdown>
                 </div>
 
                 {/* Recommended product cards */}
