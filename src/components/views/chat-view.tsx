@@ -13,7 +13,7 @@ type Msg = ChatMessage & { id: number; products?: string[] }
 const TIPS = [
   'Apa manfaat produk yang tersedia di Botani Mart?',
   'Apa manfaat bibit tanaman hias?',
-  'Rekomendasi alat untuk pemula',
+  'Rekomendasi alat untuk pemula'
 ]
 
 const WELCOME: Msg = {
