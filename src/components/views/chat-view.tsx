@@ -10,10 +10,9 @@ import type { ChatMessage, ChatResponse, Product } from '@/lib/types'
 type Msg = ChatMessage & { id: number; products?: string[] }
 
 const TIPS = [
-  'Pupuk apa yang cocok untuk cabai?',
-  'Cara mengatasi hama kutu daun',
-  'Rekomendasi alat untuk pemula',
-  'Media tanam terbaik untuk polybag',
+  'Apa itu bibit organik?',
+  'Apa manfaat bibit tanaman hias?',
+  'Apa manfaat produk yang tersedia di Botani Mart?',
 ]
 
 const WELCOME: Msg = {
