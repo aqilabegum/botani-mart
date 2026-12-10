@@ -1,6 +1,7 @@
 import os
 import time
 import chromadb
+import re
 
 from dotenv import load_dotenv
 from google import genai
@@ -70,7 +71,6 @@ def generate_answer(question: str, history=None):
 
     follow_up_keywords = [
         "nya",
-        "itu",
         "tersebut",
         "tadi",
         "perawatannya",
@@ -91,6 +91,7 @@ def generate_answer(question: str, history=None):
         if item.get("role") == "user"
     ]
 
+    
     if is_follow_up and recent_user_messages:
         retrieval_question = (
             "Konteks pertanyaan sebelumnya: "
@@ -101,37 +102,189 @@ def generate_answer(question: str, history=None):
     else:
         retrieval_question = question
 
+    
+    # Memeriksa apakah chatbot sebelumnya meminta klarifikasi produk
+    last_assistant_message = next(
+        (
+            item["content"]
+            for item in reversed(history)
+            if item.get("role") == "assistant"
+        ),
+        ""
+    )
+
+    clarification_active = (
+        "Produk yang Anda maksud belum spesifik" in last_assistant_message
+    )
+
+    clarification_question = ""
+    clarification_options = []
+
+    if clarification_active:
+
+        # Mengambil pertanyaan pengguna sebelum klarifikasi
+        previous_user_question = next(
+            (
+                item["content"]
+                for item in reversed(history)
+                if item.get("role") == "user"
+            ),
+            ""
+        )
+
+        # Mengambil daftar produk dari pesan klarifikasi
+        for line in last_assistant_message.splitlines():
+            match = re.match(r"^\s*(\d+)\.\s*(.+?)\s*$", line)
+
+            if match:
+                clarification_options.append(match.group(2))
+
+        # Mengenali jawaban berupa angka
+        if question.isdigit():
+            selected_number = int(question)
+
+            if 1 <= selected_number <= len(clarification_options):
+                question = clarification_options[selected_number - 1]
+
+        # Memeriksa apakah jawaban cocok dengan pilihan sebelumnya
+        selected_product = next(
+            (
+                product
+                for product in clarification_options
+                if question.lower().strip() == product.lower().strip()
+            ),
+            None
+        )
+
+        if selected_product:
+            retrieval_question = (
+                previous_user_question
+                + "\nPilihan produk pengguna: "
+                + selected_product
+            )
+
+        else:
+            # Pertanyaan baru tidak menggunakan konteks klarifikasi lama
+            clarification_active = False
+            retrieval_question = question
+
     question_lower = retrieval_question.lower()
 
+
+
+    
     # 5a. Mengidentifikasi jenis informasi
     chunk_type = None
 
-    if any(word in question_lower for word in [
+    # Mengutamakan jenis informasi dari pertanyaan terbaru
+    current_question_lower = question.lower()
+
+    if any(word in current_question_lower for word in [
         "manfaat", "kegunaan", "fungsi"
     ]):
         chunk_type = "benefits"
 
-    elif any(word in question_lower for word in [
+    elif any(word in current_question_lower for word in [
         "cara menggunakan", "cara penggunaan",
-        "petunjuk penggunaan", "dosis", "mengaplikasikan"
+        "petunjuk penggunaan", "dosis",
+        "mengaplikasikan", "perawatan", "perawatannya"
     ]):
         chunk_type = "usage"
 
-    elif any(word in question_lower for word in [
+    elif any(word in current_question_lower for word in [
         "deskripsi", "apa itu", "pengertian"
     ]):
         chunk_type = "description"
 
+    # Jika pertanyaan terbaru belum menunjukkan jenis informasi,
+    # gunakan konteks percakapan sebelumnya
+    if chunk_type is None:
+
+        if any(word in question_lower for word in [
+            "manfaat", "kegunaan", "fungsi"
+        ]):
+            chunk_type = "benefits"
+
+        elif any(word in question_lower for word in [
+            "cara menggunakan", "cara penggunaan",
+            "petunjuk penggunaan", "dosis",
+            "mengaplikasikan", "perawatan", "perawatannya"
+        ]):
+            chunk_type = "usage"
+
+        elif any(word in question_lower for word in [
+            "deskripsi", "apa itu", "pengertian"
+        ]):
+            chunk_type = "description"
+
+
 
     # 5b. Mengidentifikasi nama produk
     matched_product = None
+    ambiguous_products = []
 
-    for name in sorted(product_names, key=len, reverse=True):
-        if name.lower() in question_lower:
-            matched_product = name
-            break
+    question_words = set(re.findall(r"\w+", question_lower))
 
+    generic_words = {
+        "bibit", "benih", "tanaman", "hias", "tabulampot"
+    }
 
+    product_type_words = {
+        "bibit", "benih", "tabulampot"
+    }
+
+    # Memeriksa apakah pengguna menyebutkan jenis produk
+    selected_type = question_words.intersection(product_type_words)
+
+    candidates = []
+
+    for name in product_names:
+        product_words = set(re.findall(r"\w+", name.lower()))
+
+        specific_words = product_words - generic_words
+
+        matched_words = specific_words.intersection(question_words)
+
+        if not matched_words:
+            continue
+
+        # Memeriksa kecocokan jenis produk
+        if selected_type:
+            if not any(
+                name.lower().startswith(product_type + " ")
+                for product_type in selected_type
+            ):
+                continue
+
+        candidates.append(name)
+
+    # Menentukan produk berdasarkan jumlah kandidat
+    if len(candidates) == 1:
+        matched_product = candidates[0]
+
+    elif len(candidates) > 1:
+        ambiguous_products = sorted(candidates)
+
+    print("\n=== IDENTIFIKASI PRODUK ===")
+    print("Produk teridentifikasi:", matched_product)
+    print("Produk ambigu:", ambiguous_products)
+
+    # Menghentikan retrieval jika produk ambigu
+    if ambiguous_products:
+        product_options = "\n".join(
+            f"{i + 1}. {name}"
+            for i, name in enumerate(ambiguous_products)
+        )
+
+        return {
+            "answer": (
+                "Produk yang Anda maksud belum spesifik. "
+                "Apakah Anda mencari:\n"
+                f"{product_options}\n\n"
+                "Silakan sebutkan nama produk yang ingin Anda ketahui."
+            ),
+            "retrieved_chunks": []
+        }
     
     # 5c. Membuat embedding pertanyaan
     query_embedding = embedding_model.encode(
@@ -160,6 +313,11 @@ def generate_answer(question: str, history=None):
         where_filter = {
             "chunk_type": chunk_type
         }
+
+    print("\n=== DEBUG RETRIEVAL ===")
+    print("Produk teridentifikasi:", matched_product)
+    print("Jenis informasi:", chunk_type)
+    print("Filter:", where_filter)
 
 
     # 5e. Melakukan retrieval
