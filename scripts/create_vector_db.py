@@ -66,6 +66,14 @@ embeddings = model.encode(
 # Menyimpan data ke ChromaDB
 print("\nMenyimpan data ke ChromaDB...")
 
+# Menghapus data lama
+existing_ids = collection.get()["ids"]
+
+if existing_ids:
+    collection.delete(ids=existing_ids)
+
+print("Data lama berhasil dibersihkan!")
+
 collection.upsert(
     ids=ids,
     documents=texts,
